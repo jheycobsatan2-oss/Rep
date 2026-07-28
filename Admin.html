@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>El Gallinero - Panel de Administración</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background-color: rgb(26, 37, 47); color: rgb(236, 240, 241); padding: 16px; max-width: 600px; margin: 0 auto; }
+    header { background: rgb(44, 62, 80); padding: 16px; border-radius: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+    h1 { font-size: 1.2rem; color: rgb(39, 174, 96); }
+    .card { background: rgb(44, 62, 80); border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: rgba(0, 0, 0, 0.3) 0px 4px 10px; border: 1px solid rgb(52, 73, 94); }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.65rem; font-weight: bold; margin-bottom: 6px; text-transform: uppercase; }
+    .badge-recarga { background: rgb(243, 156, 18); color: rgb(255, 255, 255); }
+    .badge-retiro { background: rgb(231, 76, 60); color: rgb(255, 255, 255); }
+    .card-body { font-size: 0.85rem; color: rgb(200, 210, 215); margin-bottom: 6px; }
+    .card-body span { color: #fff; font-weight: 600; }
+    .acciones { display: flex; gap: 8px; margin-top: 10px; }
+    button { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.8rem; }
+    .btn-aprobar { background: rgb(39, 174, 96); color: white; }
+    .btn-aprobar:hover { background: rgb(46, 204, 113); }
+    .btn-rechazar { background: rgb(192, 57, 43); color: white; }
+    .btn-rechazar:hover { background: rgb(231, 76, 60); }
+    .sin-notificaciones { text-align: center; color: rgb(149, 165, 166); padding: 30px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🛡️ Panel Admin - El Gallinero</h1>
+    <span style="font-size: 0.8rem;" id="total-notif">0 Pendientes</span>
+  </header>
+
+  <h3 style="margin-bottom: 10px; font-size: 0.95rem;">Notificaciones y Solicitudes de Usuarios</h3>
+  <div id="lista-notificaciones">
+    <p class="sin-notificaciones">Cargando solicitudes... ⏳</p>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCg8HlNVN4GdUDpKKqhvMSC5wsFw6eSA4A",
+      authDomain: "ninerito-f99f7.firebaseapp.com",
+      projectId: "ninerito-f99f7",
+      storageBucket: "ninerito-f99f7.firebasestorage.app",
+      messagingSenderId: "463004005776",
+      appId: "1:463004005776:web:d51ac9268eeb68c430af15",
+      measurementId: "G-2BNCN5DBFW"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app, "default");
+
+    const contenedor = document.getElementById('lista-notificaciones');
+    const contador = document.getElementById('total-notif');
+
+    // Escuchar en tiempo real la colección donde el usuario envía las recargas/retiros
+    onSnapshot(collection(db, 'notificaciones_admin'), (snapshot) => {
+      let solicitudes = [];
+      snapshot.forEach((docSnap) => {
+        solicitudes.push({ id: docSnap.id, ...docSnap.data() });
+      });
+
+      contador.textContent = `${solicitudes.length} Pendiente${solicitudes.length !== 1 ? 's' : ''}`;
+
+      if (solicitudes.length === 0) {
+        contenedor.innerHTML = `<p class="sin-notificaciones">No hay solicitudes pendientes por ahora. 📭</p>`;
+        return;
+      }
+
+      contenedor.innerHTML = '';
+      solicitudes.forEach((sol) => {
+        const badgeClass = sol.tipo && sol.tipo.toLowerCase() === 'recarga' ? 'badge-recarga' : 'badge-retiro';
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <span class="badge ${badgeClass}">${sol.tipo || 'SOLICITUD'}</span>
+          <div class="card-body">Usuario: <span>${sol.nombre || 'Anónimo'}</span> (${sol.email || ''})</div>
+          <div class="card-body">Monto: <span>$${Number(sol.monto || 0).toFixed(2)}</span></div>
+          <div class="card-body">Método: ${sol.metodo || 'Banco Guayaquil'}</div>
+          <div class="card-body">Detalle / TXID: <span>${sol.txid || sol.destino || 'N/A'}</span></div>
+          <div class="card-body" style="font-size: 0.75rem; color: #95a5a6;">Fecha: ${sol.fecha || ''}</div>
+          <div class="acciones">
+            <button class="btn-aprobar" onclick="procesarAccion('${sol.id}', 'aprobar')">Aprobar</button>
+            <button class="btn-rechazar" onclick="procesarAccion('${sol.id}', 'rechazar')">Rechazar / Borrar</button>
+          </div>
+        `;
+        contenedor.appendChild(card);
+      });
+    });
+
+    window.procesarAccion = async function(id, tipoAccion) {
+      try {
+        await deleteDoc(doc(db, 'notificaciones_admin', id));
+        alert(tipoAccion === 'aprobar' ? '✅ Solicitud procesada y removida de pendientes.' : '❌ Solicitud rechazada.');
+      } catch (e) {
+        alert('Error al procesar: ' + e.message);
+      }
+    };
+  </script>
+
+</body>
+</html>
